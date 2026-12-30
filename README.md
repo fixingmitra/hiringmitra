@@ -49,7 +49,7 @@ Both .env files are ignored. Commit only the examples. The only public build set
 | SMTP_URL | Nodemailer transport URL including credentials, for example `smtps://USER:PASSWORD@smtp.example.org:465`. Encode reserved characters and use a provider reachable from your hosting plan |
 | MAIL_FROM | Verified sender address. Required with SMTP in production |
 | CLAMSCAN, FFPROBE | Executable paths, default `clamscan` and `ffprobe` |
-| CLAM_DB | Optional virus database directory. The Docker startup script populates /home/node/av and refreshes every six hours |
+| CLAM_DB | Optional directory containing current ClamAV signatures. The host must install and update them separately |
 | MAX_SLOTS | Upper bound for unique inbound disclosures per live session. Default 50, hard cap 50. The form starts at 10 or the lower configured cap |
 | MAX_EXPORT | Maximum files per approved export, defaults to 20 and cannot exceed 20 |
 
@@ -138,9 +138,9 @@ Each history entry contains `title, company, period, highlights`. Certificate fi
 ### API on Render
 
 1. Push the repository without local environment files. Reserve the production frontend domain so the API can use its exact origin.
-2. Create a [Render Blueprint](https://render.com/docs/blueprint-spec) from `render.yaml` at the repository root. For manual deployment choose a Docker web service, root `backend`, Dockerfile `./Dockerfile` and health check `/health`.
-3. Enter the Atlas URI, client origin, admin mailbox, verified mail sender and SMTP transport as private service settings. The Blueprint generates the signing key. For manual deployment generate it separately. Confirm production mode and outbound database, mail and ClamAV connectivity.
-4. Use an always-on instance with enough memory for ClamAV, upload buffers and ZIP preparation. The Docker entrypoint loads fresh signatures before starting. Watch startup logs for signature or database failures. Allow the service's outbound IPs in Atlas.
+2. Create a [Render Blueprint](https://render.com/docs/blueprint-spec) from `render.yaml` at the repository root. For manual deployment select **New → Web Service → Git Provider**, connect the repository and use branch `main`, language **Node**, root directory `backend`, build command `npm ci --omit=dev`, start command `npm start` and health check `/health`. Set `NODE_VERSION=22` and `NODE_ENV=production`.
+3. Enter the Atlas URI, HTTPS client origin, admin mailbox, verified mail sender and SMTP transport as private service settings. The Blueprint generates the signing key. For manual deployment generate it separately. Allow the service's outbound IPs in Atlas. [Render Free](https://render.com/docs/free) blocks outbound SMTP ports 25, 465 and 587. Use a plan and transport that support your mail provider before testing sign-in.
+4. The native Node build installs npm production dependencies only. For uploads, provision `clamscan` with regularly updated signatures and `ffprobe` on the API host. Set `CLAMSCAN`, `CLAM_DB` and `FFPROBE` if the defaults do not match. Uploads fail closed if scanning is unavailable. Use an always-on instance with enough memory for scanning, upload buffers and ZIP preparation. Verify both upload types independently of the database health endpoint.
 5. Verify the HTTPS health endpoint and copy the service origin. Keep one API instance for the current in-process throttles and maintenance scheduler. Before horizontal scaling, move throttles and job coordination to shared infrastructure.
 
 ### Frontend on Vercel
