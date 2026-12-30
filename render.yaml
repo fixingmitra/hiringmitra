@@ -1,11 +1,14 @@
 services:
   - type: web
     name: hiring-mitra-api
-    runtime: docker
+    runtime: node
     rootDir: backend
-    dockerfilePath: ./Dockerfile
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
     healthCheckPath: /health
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: JWT_SECRET
@@ -20,5 +23,3 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
-      - key: CLAM_DB
-        value: /home/node/av
