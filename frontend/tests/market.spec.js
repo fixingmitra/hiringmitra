@@ -10,7 +10,7 @@ async function fixture() {
     child.send(email);
     await once(child, "message");
   };
-  return { code: send, stop: () => send(null) };
+  return { stop: () => send(null) };
 }
 let db;
 test.beforeAll(async () => {
@@ -44,11 +44,8 @@ test("guest contact resumes after onboarding", async ({ page }) => {
   await click("Contact");
   const email = "recruiter@example.org";
   await fill("Email address", email);
-  await click("Email me a code");
-  await expect(page.getByLabel("Sign-in code")).toBeVisible();
-  await db.code(email);
-  await fill("Sign-in code", "123456");
-  await click("Verify email");
+  await fill("Password", "Local-only test credential");
+  await click("Continue");
   await page.getByRole("button", { name: /a recruiter$/ }).click();
   await fill("Full name", "Example Recruiter");
   await fill("Company or consultancy", "Example Company");
@@ -78,11 +75,10 @@ async function signIn(page, email) {
   await page.goto("/");
   await page.getByRole("button", { name: "Log in" }).click();
   await page.getByLabel("Email address").fill(email);
-  await page.getByText("Email me a code").click();
-  await expect(page.getByLabel("Sign-in code")).toBeVisible();
-  await db.code(email);
-  await page.getByLabel("Sign-in code").fill("123456");
-  await page.getByText("Verify email").click();
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("Local-only test credential");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
 }
 test("job seeker mobile onboarding, consent and availability", async ({
   page,

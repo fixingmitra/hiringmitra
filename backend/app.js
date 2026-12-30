@@ -37,6 +37,7 @@ import {
   slots,
   limit,
 } from "./core.js";
+import { otpEnabled, passwordLogin, hashPassword } from "./password.js";
 import hiring from "./hiring.js";
 import files from "./files.js";
 export const app = express();
@@ -82,6 +83,7 @@ const digest = (e, c) =>
     .update(e + ":" + c)
     .digest("hex");
 app.post("/auth/code", throttle(8), async (r, res) => {
+  check(otpEnabled(), "Email codes are temporarily disabled", 403);
   const e = email.parse(r.body.email),
     c = String(randomInt(100000, 1000000));
   check(
@@ -105,14 +107,15 @@ app.post("/auth/code", throttle(8), async (r, res) => {
   res.json({});
 });
 app.post("/auth/login", throttle(20), async (r, res) => {
-  const e = email.parse(r.body.email),
-    hash = digest(
-      e,
-      z
-        .string()
-        .regex(/^\d{6}$/)
-        .parse(r.body.code),
-    );
+  const e = email.parse(r.body.email);
+  if (!otpEnabled()) return passwordLogin(e, r.body, res);
+  const hash = digest(
+    e,
+    z
+      .string()
+      .regex(/^\d{6}$/)
+      .parse(r.body.code),
+  );
   const code = await Code.findOneAndUpdate(
     { email: e, expires: { $gt: new Date() }, attempts: { $lt: 5 } },
     { $inc: { attempts: 1 } },
@@ -133,7 +136,11 @@ app.post("/auth/login", throttle(20), async (r, res) => {
   const sid = randomUUID();
   u = await User.findOneAndUpdate(
     { email: e },
-    { sid, $setOnInsert: { role } },
+    {
+      $set: { sid, emailVerified: true },
+      $unset: { passwordHash: 1 },
+      $setOnInsert: { role },
+    },
     { upsert: true, returnDocument: "after" },
   );
   await audit(u, "login");
@@ -143,16 +150,40 @@ const signed = (r, res, next) => {
   check(r.user, "Log in first", 401);
   next();
 };
+app.post(
+  "/auth/set-password",
+  signed,
+  throttle(5, 60, true),
+  async ({ user, body }, res) => {
+    check(!otpEnabled() && user.role !== "admin" && !user.suspended);
+    const passwordHash = await hashPassword(body.password);
+    check(
+      await User.findOneAndUpdate(
+        { _id: user._id, sid: user.sid, passwordHash: { $exists: false } },
+        { passwordHash },
+      ),
+      "Password already configured",
+      409,
+    );
+    await audit(user, "password-set");
+    res.json({});
+  },
+);
 app.post("/auth/logout", signed, async ({ user: u }, res) => {
   await User.updateOne({ _id: u._id }, { $unset: { sid: 1 } });
   res.json({});
 });
 app.get("/me", async ({ user: u }, res) => {
   const tags = await Tag.find().sort("value").limit(500);
-  const data = { tags, slots, limit };
+  const data = { tags, slots, limit, otpEnabled: otpEnabled() };
   if (!u) return res.json(data);
   const owner = String(u._id);
-  const { sid, ...me } = u.toObject();
+  const { sid, passwordHash, ...me } = u.toObject();
+  if (!otpEnabled() && u.role !== "admin")
+    data.needsPassword = !!(await User.exists({
+      _id: u._id,
+      passwordHash: { $exists: false },
+    }));
   if (me.video) me.video = true;
   if (me.resume) me.resume = true;
   const events = await Event.find({

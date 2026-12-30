@@ -36,6 +36,8 @@ export const User = model(
   "User",
   {
     email: { type: String, unique: true },
+    passwordHash: { type: String, select: false },
+    emailVerified: Boolean,
     role: String,
     sid: String,
     p: Object,

@@ -107,11 +107,12 @@ export function Policy() {
         self-reported. Hiring Mitra does not guarantee placements.
       </p>
       <p>
-        We use your email for sign-in and reminders. Public fields and opted-in
-        videos are visible to everyone while active. Keep private details out of
-        public fields. Only recruiters can access shared phone numbers and
-        résumés, including approved bulk downloads. Live Hiring shares a
-        recruiter’s number with matching seekers.
+        We use your email for sign-in. Availability reminders require verified
+        email and active email delivery. Public fields and opted-in videos are
+        visible to everyone while active. Keep private details out of public
+        fields. Only recruiters can access shared phone numbers and résumés,
+        including approved bulk downloads. Live Hiring shares a recruiter’s
+        number with matching seekers.
       </p>
       <p>
         Pause, withdraw permission or delete your account to stop future access.

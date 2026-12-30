@@ -2,6 +2,100 @@ import { Mail, KeyRound, UsersRound } from "lucide-react";
 import React, { useState } from "react";
 import { api, useApp, B, Field, modes, Policy } from "./shared";
 export function Login() {
+  const { data } = useApp();
+  return data.otpEnabled === false ? <PasswordLogin /> : <CodeLogin />;
+}
+function PasswordLogin() {
+  const { go, run, refresh } = useApp();
+  const [choose, setChoose] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const login = (role) =>
+    run(async () => {
+      const result = await api("/auth/login", { email, password, role });
+      if (result.choose) {
+        setChoose(true);
+        return;
+      }
+      sessionStorage.token = result.token;
+      await refresh(true);
+    });
+  return (
+    <form
+      className="panel narrow stack login"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!choose) login();
+      }}
+    >
+      <span className="empty-icon">
+        {choose ? <UsersRound /> : <KeyRound />}
+      </span>
+      <h2>{choose ? "Choose your account type" : "Join or log in"}</h2>
+      {choose ? (
+        <>
+          <p>
+            Create an account for <strong>{email}</strong>. Your role is
+            permanent.
+          </p>
+          <B onClick={() => login("seeker")}>I’m a job seeker</B>
+          <B kind="secondary" onClick={() => login("recruiter")}>
+            I’m a recruiter
+          </B>
+          <B kind="secondary" onClick={() => setChoose(false)}>
+            Edit details
+          </B>
+        </>
+      ) : (
+        <>
+          <p>
+            Enter your email and password. New here? Choose a password and
+            select your role on the next screen.
+          </p>
+          <Field
+            label="Email address"
+            type="email"
+            autoComplete="username"
+            required
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <Field
+            label="Password"
+            type="password"
+            autoComplete="current-password"
+            required
+            minLength={15}
+            maxLength={128}
+            placeholder="At least 15 characters"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <B type="submit">Continue</B>
+          <small>
+            Previously signed in by email code? Set a password in Account if
+            you’re still signed in, or{" "}
+            <button type="button" onClick={() => go("Contact Us")}>
+              contact support
+            </button>
+            .
+          </small>
+          <B
+            kind="secondary"
+            onClick={() => {
+              sessionStorage.removeItem("intent");
+              go("Discover");
+            }}
+          >
+            Back to discovery
+          </B>
+        </>
+      )}
+    </form>
+  );
+}
+function CodeLogin() {
   const { run, refresh, go } = useApp(),
     [email, E] = useState(""),
     [code, C] = useState(""),

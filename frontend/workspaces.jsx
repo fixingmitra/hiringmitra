@@ -173,6 +173,30 @@ export function Account() {
       </section>
       <section className="panel stack">
         <h3>Account & privacy</h3>
+        {data.needsPassword && !u.suspended && (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              mutate("/auth/set-password", {
+                password: new FormData(e.currentTarget).get("password"),
+              });
+            }}
+          >
+            <p>Email codes are paused. Set a password before logging out.</p>
+            <Field
+              name="password"
+              label="New password"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={15}
+              maxLength={128}
+              placeholder="At least 15 characters"
+            />
+            <B type="submit">Set password</B>
+          </form>
+        )}
         {u.blocked.map((id) => (
           <button
             key={id}

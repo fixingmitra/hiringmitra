@@ -30,7 +30,7 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 npm run dev
 ```
 
-Visit http://localhost:5173 and check http://localhost:4000/health. If Vite selects a different port, set `CLIENT_URL` accordingly and restart the API. Use separate browser profiles or private windows to test multiple roles. With development mode and no SMTP URL the API prints codes to its own terminal. Use only synthetic identities in this mode. A first-time user chooses a role after verification. Existing accounts retain their role. Create a seeker, enable search, then sign in separately as a recruiter to see the directory populated.
+Visit http://localhost:5173 and check http://localhost:4000/health. If Vite selects a different port, set `CLIENT_URL` accordingly and restart the API. Use separate browser profiles or private windows to test multiple roles. Password sign-in is temporarily enabled. Enter your email and a 15–128 character password. A new user chooses a role. Existing accounts retain their role. Create a seeker, enable search, then sign in separately as a recruiter to see the directory populated.
 
 For local uploads install ClamAV with current signatures and FFmpeg with ffprobe. Run `freshclam` using your installation's update instructions. Confirm `clamscan --version` and `ffprobe -version`. Specify absolute executable paths if necessary. Scanner errors reject uploads. Plain discovery and account workflows do not depend on these tools.
 
@@ -45,7 +45,9 @@ Both .env files are ignored. Commit only the examples. The only public build set
 | CLIENT_URL | One exact frontend origin for CORS and reminders. HTTPS in production, no path or trailing slash |
 | MONGODB_URI | MongoDB URI with a dedicated database name |
 | JWT_SECRET | Random private signing and code hashing key of at least 32 characters. Rotation invalidates current sessions, codes and file tickets |
-| ADMIN_EMAIL | Dedicated, controlled mailbox. Its first verified registration creates an admin. Changing this variable does not change roles already stored in MongoDB |
+| ADMIN_EMAIL | Reserved admin email. Existing user roles cannot be changed by signup |
+| ADMIN_PASSWORD | Private 15–128 character admin password for password mode. Use a random unique value set only on the API. Missing credentials disable admin password login |
+| OTP_ENABLED | Defaults to false. Set to true to restore email codes after configuring email delivery |
 | SMTP_URL | Nodemailer transport URL including credentials, for example `smtps://USER:PASSWORD@smtp.example.org:465`. Encode reserved characters and use a provider reachable from your hosting plan |
 | MAIL_FROM | Verified sender address. Required with SMTP in production |
 | CLAMSCAN, FFPROBE | Executable paths, default `clamscan` and `ffprobe` |
@@ -65,7 +67,8 @@ Both .env files are ignored. Commit only the examples. The only public build set
 
 - `backend/core.js` defines schemas, validation, token helpers, authorization and eligibility. `app.js` mounts authentication, directory, account and moderation routes. `hiring.js` owns sessions and promotions. `files.js` handles private media and archives. `server.js` connects the database, initializes indexes and runs hourly maintenance.
 - `frontend/main.jsx` manages navigation, pending actions, dialogs and feedback. `forms.jsx`, `directory.jsx` and `workspaces.jsx` contain role-specific views. `shared.jsx` provides reusable controls, request handling and policy text. The landing page reuses the supplied reference's layout and styles. Initials stand in for missing introductions.
-- Email verification uses a six-digit, ten-minute code with a five-attempt limit. The browser stores the eight-hour bearer session in session storage. A new login invalidates the previous session. The API checks the stored session identifier and account on each authenticated request. Email verification does not verify an employer or ownership of a phone number.
+- Password mode uses salted scrypt hashes for ordinary users. Email ownership is unverified for new registrations, so use this mode for testing only. Existing users with an active session can set their first password in Account before signing out. Logged-out code-only users must regain access through verified email login. Never let anyone claim an existing account by email alone.
+- When enabled, email verification uses a six-digit, ten-minute code with a five-attempt limit. The browser stores the eight-hour bearer session in session storage. A new login invalidates the previous session. The API checks the stored session identifier and account on each authenticated request. Email verification does not verify an employer or ownership of a phone number.
 - Weekly visibility is checked on reads. Hourly reminders target profiles in their last day of availability. Pausing disables new disclosures. A candidate's own download remains private. Previously shared copies and phone numbers cannot be recalled.
 - Matching normalizes case and whitespace. Primary or alternate designation, every required skill, work mode, experience and overlapping monthly salary must match. On-site and hybrid sessions also require the same city. Negotiability does not override limits. A 24-hour session counts unique disclosures, not calls. MongoDB updates membership and capacity in a single write.
 - Résumés support PDF, DOC, DOCX and UTF-8 TXT up to 10 MiB. Optional MP4 and WebM introductions must be 20–30 seconds and at most 30 MiB. Temporary files are scanned before storage. Private MongoDB chunks are at most 8 MiB. Only authorized routes serve originals. Published video is public while consent and availability hold.
@@ -79,8 +82,9 @@ Routes are relative to `VITE_API_URL`. Send JSON unless specified. For protected
 | Method and path | Access and behavior |
 | --- | --- |
 | GET /health | Public database readiness, 200 or 503 |
-| POST /auth/code | Send `{email}`. Wait 45 seconds before requesting a replacement |
-| POST /auth/login | Send `{email,code}` with string code. When `choose` is true repeat with `role` set to `seeker` or `recruiter`. Returns `token` |
+| POST /auth/set-password | Signed-in non-admin without a password can set their initial password in password mode using `{password}` |
+| POST /auth/code | OTP mode only. Send `{email}`. Wait 45 seconds before requesting a replacement |
+| POST /auth/login | Send `{email,password}` in password mode or `{email,code}` in OTP mode. A successful OTP sign-in clears the temporary password for that account. When `choose` is true repeat with `role` set to `seeker` or `recruiter`. Returns `token` |
 | POST /auth/logout | Revoke the signed-in session |
 | GET /me | Public configuration and suggestions. Signed-in users also receive their own account, activity, reports and promotion states |
 | PUT /me | Full validated role profile, including privacy flags. Unrecognized fields cannot change roles |
@@ -139,7 +143,7 @@ Each history entry contains `title, company, period, highlights`. Certificate fi
 
 1. Push the repository without local environment files. Reserve the production frontend domain so the API can use its exact origin.
 2. Create a [Render Blueprint](https://render.com/docs/blueprint-spec) from `render.yaml` at the repository root. For manual deployment select **New → Web Service → Git Provider**, connect the repository and use branch `main`, language **Node**, root directory `backend`, build command `npm ci --omit=dev`, start command `npm start` and health check `/health`. Set `NODE_VERSION=22` and `NODE_ENV=production`.
-3. Enter the Atlas URI, HTTPS client origin, admin mailbox, verified mail sender and SMTP transport as private service settings. The Blueprint generates the signing key. For manual deployment generate it separately. Allow the service's outbound IPs in Atlas. [Render Free](https://render.com/docs/free) blocks outbound SMTP ports 25, 465 and 587. Use a plan and transport that support your mail provider before testing sign-in.
+3. Enter the Atlas URI, HTTPS client origin, admin mailbox and ADMIN_PASSWORD (password mode) or verified mail sender and SMTP transport (OTP mode) as private service settings. The Blueprint generates the signing key. For manual deployment generate it separately. Allow the service's outbound IPs in Atlas. [Render Free](https://render.com/docs/free) blocks outbound SMTP ports 25, 465 and 587. Use a plan and transport that support your mail provider before enabling OTP.
 4. The native Node build installs npm production dependencies only. For uploads, provision `clamscan` with regularly updated signatures and `ffprobe` on the API host. Set `CLAMSCAN`, `CLAM_DB` and `FFPROBE` if the defaults do not match. Uploads fail closed if scanning is unavailable. Use an always-on instance with enough memory for scanning, upload buffers and ZIP preparation. Verify both upload types independently of the database health endpoint.
 5. Verify the HTTPS health endpoint and copy the service origin. Keep one API instance for the current in-process throttles and maintenance scheduler. Before horizontal scaling, move throttles and job coordination to shared infrastructure.
 
@@ -147,7 +151,7 @@ Each history entry contains `title, company, period, highlights`. Certificate fi
 
 1. Import the same repository separately. Set Root Directory to `frontend`, framework to Vite, install command to `npm ci`, build command to `npm run build` and output to `dist`. The project includes `vercel.json`. See [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite).
 2. Set `VITE_API_URL` to the Render HTTPS origin. Configure staging previews against a separate staging API and database. Deploy and confirm the final domain matches the API's `CLIENT_URL` exactly. Update and restart the API if needed.
-3. Open the production directory, check the browser network panel for successful `/me` and `/candidates` requests, then verify code delivery. Sign in with the dedicated admin mailbox. Check that public sign-up cannot grant administrator privileges.
+3. Open the production directory, check the browser network panel for successful `/me` and `/candidates` requests, then test login in the selected authentication mode. Sign in with the dedicated admin mailbox. Check that public sign-up cannot grant administrator privileges.
 
 ## Tests and launch checklist
 
@@ -163,7 +167,7 @@ npm run build
 npm audit
 ```
 
-The tests exercise role checks, email challenges, contact and availability, search, quota contention, approval transitions, file access, ZIP use, reporting and moderation. Browser coverage includes five viewport widths, recruiter and seeker onboarding, a deferred contact, shortlist, profile editing and administration. The fixtures control the test email challenge and insert a sample stored résumé. They do not validate a real mail provider or virus scanner.
+The tests exercise role checks, email challenges, contact and availability, search, quota contention, approval transitions, file access, ZIP use, reporting and moderation. Browser coverage includes five viewport widths, recruiter and seeker onboarding, a deferred contact, shortlist, profile editing and administration. The fixtures use isolated test credentials and insert a sample stored résumé. They do not validate a real mail provider or virus scanner.
 
 Before a public launch, use a private staging environment to complete these checks.
 
