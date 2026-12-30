@@ -1,0 +1,23 @@
+{
+  "name": "hiring-mitra",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^6.0.1",
+    "@fontsource-variable/manrope": "^6.0.0",
+    "lucide-react": "^1.97.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^7.3.8"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "playwright test"
+  }
+}
