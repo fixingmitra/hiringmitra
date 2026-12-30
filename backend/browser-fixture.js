@@ -1,12 +1,14 @@
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { randomBytes, createHmac } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { app } from "./app.js";
-import { User, Code, env } from "./core.js";
+import { User, env } from "./core.js";
 export async function fixture() {
   const db = await MongoMemoryServer.create();
   env.JWT_SECRET = randomBytes(32).toString("hex");
   env.NODE_ENV = "development";
+  env.OTP_ENABLED = "false";
+  env.ADMIN_PASSWORD = "Local-only test credential";
   delete env.SMTP_URL;
   env.ADMIN_EMAIL = "admin@example.org";
   await mongoose.connect(db.getUri());
@@ -33,16 +35,6 @@ export async function fixture() {
     },
   });
   return {
-    async code(email) {
-      await Code.updateOne(
-        { email },
-        {
-          hash: createHmac("sha256", env.JWT_SECRET)
-            .update(email + ":123456")
-            .digest("hex"),
-        },
-      );
-    },
     async stop() {
       server.close();
       await mongoose.disconnect();
@@ -52,10 +44,9 @@ export async function fixture() {
 }
 const instance = await fixture();
 process.send("ready");
-process.on("message", async (email) => {
-  if (email) await instance.code(email);
-  else await instance.stop();
+process.on("message", async () => {
+  await instance.stop();
   process.send("done");
-  if (!email) process.disconnect();
+  process.disconnect();
 });
 process.on("disconnect", () => process.exit());

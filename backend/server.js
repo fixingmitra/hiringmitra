@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { otpEnabled } from "./password.js";
 import { app } from "./app.js";
 import { Asset, User, active, mail, env, day, check } from "./core.js";
 check(
@@ -14,7 +15,8 @@ check(
 );
 check(
   env.NODE_ENV === "development" ||
-    (env.MAIL_FROM && env.SMTP_URL && env.CLIENT_URL.startsWith("https://")),
+    (env.CLIENT_URL.startsWith("https://") &&
+      (!otpEnabled() || (env.MAIL_FROM && env.SMTP_URL))),
   "Configure SMTP and HTTPS",
 );
 await mongoose.connect(env.MONGODB_URI);
@@ -39,7 +41,9 @@ async function reminders() {
         );
     }
   }
+  if (!env.SMTP_URL || !env.MAIL_FROM) return;
   const rows = await User.find({
+    emailVerified: { $ne: false },
     ...active(),
     reminded: { $ne: true },
     $and: [{ confirmed: { $lt: new Date(Date.now() - 6 * day) } }],

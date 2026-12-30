@@ -8,6 +8,7 @@ import { env, User, Code, Live, Asset, Promo, day, sign } from "./core.js";
 import { createHmac } from "node:crypto";
 env.JWT_SECRET = "test".repeat(12);
 env.NODE_ENV = "development";
+env.OTP_ENABLED = "true";
 test("marketplace permissions and concurrency", async (t) => {
   const db = await MongoMemoryServer.create();
   t.after(async () => {
@@ -192,4 +193,63 @@ test("marketplace permissions and concurrency", async (t) => {
   assert.equal(await User.findById(b.id), null);
   await auth("post", "/auth/logout", a).expect(200);
   await auth("get", "/me", a).expect(401);
+});
+
+test("temporary password mode protects existing accounts and admin", async (t) => {
+  env.OTP_ENABLED = "false";
+  env.ADMIN_EMAIL = "owner@example.org";
+  env.ADMIN_PASSWORD = "a separate test passphrase";
+  const db = await MongoMemoryServer.create();
+  t.after(async () => {
+    await mongoose.disconnect();
+    await db.stop();
+  });
+  await mongoose.connect(db.getUri());
+  await User.init();
+  const api = request(app);
+  const email = "user@example.org",
+    password = "a unique test passphrase";
+  const login = (body) => api.post("/auth/login").send(body);
+  await api.post("/auth/code").send({ email }).expect(403);
+  await login({ email, code: "123456" }).expect(400);
+  await login({ email, password, role: "admin" }).expect(400);
+  const created = await login({ email, password, role: "seeker" }).expect(200);
+  const me = await api
+    .get("/me")
+    .set("Authorization", "Bearer " + created.body.token)
+    .expect(200);
+  assert.equal(me.body.me.role, "seeker");
+  assert.equal(me.body.otpEnabled, false);
+  assert(!me.text.includes("passwordHash"));
+  await login({
+    email,
+    password: "another test credential",
+    role: "recruiter",
+  }).expect(401);
+  await login({ email, password }).expect(200);
+  await login({ email: env.ADMIN_EMAIL, password, role: "recruiter" }).expect(
+    401,
+  );
+  const admin = await login({
+    email: env.ADMIN_EMAIL,
+    password: env.ADMIN_PASSWORD,
+  }).expect(200);
+  await api
+    .get("/admin")
+    .set("Authorization", "Bearer " + admin.body.token)
+    .expect(200);
+  const old = await User.create({
+    email: "legacy@example.org",
+    role: "seeker",
+    sid: "old",
+  });
+  await login({ email: old.email, password, role: "recruiter" }).expect(401);
+  const set = () =>
+    api
+      .post("/auth/set-password")
+      .set("Authorization", "Bearer " + sign({ sub: old.id, sid: "old" }))
+      .send({ password });
+  await set().expect(200);
+  await set().expect(409);
+  await login({ email: old.email, password }).expect(200);
 });

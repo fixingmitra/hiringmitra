@@ -111,6 +111,16 @@ function App() {
   const report = (subject) => M({ subject });
   const logout = () =>
     run(async () => {
+      if (
+        data.needsPassword &&
+        !me.suspended &&
+        !confirm(
+          "You have no password yet. Sign out anyway? Choose Cancel to set one in Account.",
+        )
+      ) {
+        go("Account");
+        return;
+      }
       await api("/auth/logout", {});
       sessionStorage.removeItem("token");
       sessionStorage.removeItem("intent");
